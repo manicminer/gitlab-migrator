@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/xanzy/go-gitlab"
 )
@@ -113,11 +114,11 @@ func (p *project) migrateBoard(ctx context.Context, board *gitlab.IssueBoard, ow
 		logger.Warn("could not get Status field for project, items will be added without status", "error", err)
 	}
 
-	// Build a map of status options
-	statusOptions := make(map[string]string) // label name -> option ID
+	// Build a map of status options (case-insensitive lookup)
+	statusOptions := make(map[string]string) // lowercase label name -> option ID
 	if statusField != nil {
 		for _, opt := range statusField.Options {
-			statusOptions[opt.Name] = opt.ID
+			statusOptions[strings.ToLower(opt.Name)] = opt.ID
 		}
 	}
 
@@ -181,12 +182,16 @@ func (p *project) migrateBoard(ctx context.Context, board *gitlab.IssueBoard, ow
 				continue
 			}
 
-			// Set the status if we have a matching option
+			// Set the status if we have a matching option (case-insensitive)
 			if statusField != nil {
-				if optionID, ok := statusOptions[githubLabelName]; ok {
+				// Try matching the label name against status options
+				labelLower := strings.ToLower(githubLabelName)
+				if optionID, ok := statusOptions[labelLower]; ok {
 					if err := updateItemFieldValue(ctx, projectID, itemID, statusField.ID, optionID); err != nil {
 						sendErr(fmt.Errorf("setting status for issue %d: %v", issue.IID, err))
 					}
+				} else {
+					logger.Trace("no matching status option for label", "label", githubLabelName, "available_options", statusField.Options)
 				}
 			}
 		}

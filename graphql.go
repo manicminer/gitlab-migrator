@@ -33,7 +33,7 @@ func getOwnerNodeID(ctx context.Context, owner string) (string, bool, error) {
 	}
 
 	if err := ghGraphQL.Query(ctx, &orgQuery, orgVariables); err == nil {
-		return string(orgQuery.Organization.ID.(string)), true, nil
+		return fmt.Sprint(orgQuery.Organization.ID), true, nil
 	}
 
 	// Try as user
@@ -51,7 +51,7 @@ func getOwnerNodeID(ctx context.Context, owner string) (string, bool, error) {
 		return "", false, fmt.Errorf("getting owner node ID: %v", err)
 	}
 
-	return string(userQuery.User.ID.(string)), false, nil
+	return fmt.Sprint(userQuery.User.ID), false, nil
 }
 
 // createProject creates a new GitHub Project v2
@@ -74,7 +74,7 @@ func createProject(ctx context.Context, ownerID string, title string, isOrg bool
 			return "", fmt.Errorf("creating project: %v", err)
 		}
 
-		return string(mutation.CreateProjectV2.ProjectV2.ID.(string)), nil
+		return fmt.Sprint(mutation.CreateProjectV2.ProjectV2.ID), nil
 	}
 
 	// For user projects
@@ -95,7 +95,7 @@ func createProject(ctx context.Context, ownerID string, title string, isOrg bool
 		return "", fmt.Errorf("creating project: %v", err)
 	}
 
-	return string(mutation.CreateProjectV2.ProjectV2.ID.(string)), nil
+	return fmt.Sprint(mutation.CreateProjectV2.ProjectV2.ID), nil
 }
 
 // ProjectField represents a field in a GitHub Project
@@ -139,13 +139,13 @@ func getProjectStatusField(ctx context.Context, projectID string) (*ProjectField
 	}
 
 	field := &ProjectField{
-		ID:   string(query.Node.ProjectV2.Field.ProjectV2SingleSelectField.ID.(string)),
+		ID:   fmt.Sprint(query.Node.ProjectV2.Field.ProjectV2SingleSelectField.ID),
 		Name: string(query.Node.ProjectV2.Field.ProjectV2SingleSelectField.Name),
 	}
 
 	for _, opt := range query.Node.ProjectV2.Field.ProjectV2SingleSelectField.Options {
 		field.Options = append(field.Options, ProjectFieldOption{
-			ID:   string(opt.ID.(string)),
+			ID:   fmt.Sprint(opt.ID),
 			Name: string(opt.Name),
 		})
 	}
@@ -172,7 +172,7 @@ func addItemToProject(ctx context.Context, projectID string, contentID string) (
 		return "", fmt.Errorf("adding item to project: %v", err)
 	}
 
-	return string(mutation.AddProjectV2ItemByID.Item.ID.(string)), nil
+	return fmt.Sprint(mutation.AddProjectV2ItemByID.Item.ID), nil
 }
 
 // updateItemFieldValue updates a field value for an item in a project
@@ -185,12 +185,13 @@ func updateItemFieldValue(ctx context.Context, projectID, itemID, fieldID, optio
 		} `graphql:"updateProjectV2ItemFieldValue(input: $input)"`
 	}
 
+	optionIDStr := githubv4.String(optionID)
 	input := githubv4.UpdateProjectV2ItemFieldValueInput{
 		ProjectID: githubv4.ID(projectID),
 		ItemID:    githubv4.ID(itemID),
 		FieldID:   githubv4.ID(fieldID),
 		Value: githubv4.ProjectV2FieldValue{
-			SingleSelectOptionID: (*githubv4.String)(&optionID),
+			SingleSelectOptionID: &optionIDStr,
 		},
 	}
 
@@ -225,7 +226,7 @@ func findExistingProject(ctx context.Context, owner string, title string, isOrg 
 
 		for _, proj := range query.Organization.ProjectsV2.Nodes {
 			if string(proj.Title) == title {
-				return string(proj.ID.(string)), nil
+				return fmt.Sprint(proj.ID), nil
 			}
 		}
 
@@ -254,7 +255,7 @@ func findExistingProject(ctx context.Context, owner string, title string, isOrg 
 
 	for _, proj := range query.User.ProjectsV2.Nodes {
 		if string(proj.Title) == title {
-			return string(proj.ID.(string)), nil
+			return fmt.Sprint(proj.ID), nil
 		}
 	}
 

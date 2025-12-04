@@ -334,13 +334,44 @@ func (p *project) migrateIssue(ctx context.Context, issue *gitlab.Issue) (bool, 
 			needsUpdate = true
 		}
 
-		if needsUpdate {
-			logger.Info("updating issue", "owner", p.githubPath[0], "repo", p.githubPath[1], "issue_number", githubIssue.GetNumber())
-			if githubIssue, _, err = gh.Issues.Edit(ctx, p.githubPath[0], p.githubPath[1], githubIssue.GetNumber(), updateIssue); err != nil {
-				return false, fmt.Errorf("updating issue: %v", err)
+		// Always sync labels on update
+		updateIssue.Labels = &githubLabels
+
+		// Sync milestone on update
+		if issue.Milestone != nil {
+			if githubMilestoneNumber := cache.getMilestoneMapping(issue.Milestone.ID); githubMilestoneNumber > 0 {
+				updateIssue.Milestone = &githubMilestoneNumber
 			}
 		} else {
-			logger.Trace("existing issue is up-to-date", "owner", p.githubPath[0], "repo", p.githubPath[1], "issue_number", githubIssue.GetNumber())
+			// Clear milestone if not set in GitLab
+			zero := 0
+			updateIssue.Milestone = &zero
+		}
+
+		// Sync assignees on update
+		assignees := make([]string, 0)
+		for _, assignee := range issue.Assignees {
+			if assignee.Username != "" {
+				glUser, err := getGitlabUser(assignee.Username)
+				if err != nil {
+					sendErr(fmt.Errorf("retrieving gitlab user for assignee: %v", err))
+					continue
+				}
+				if glUser.WebsiteURL != "" {
+					ghUsername := strings.TrimPrefix(strings.ToLower(glUser.WebsiteURL), "https://github.com/")
+					ghUsername = strings.TrimSuffix(ghUsername, "/")
+					if ghUsername != "" && !strings.Contains(ghUsername, "/") {
+						assignees = append(assignees, ghUsername)
+					}
+				}
+			}
+		}
+		updateIssue.Assignees = &assignees
+
+		// Always do the update to sync labels/assignees/milestone even if title/body/state unchanged
+		logger.Debug("syncing issue", "owner", p.githubPath[0], "repo", p.githubPath[1], "issue_number", githubIssue.GetNumber(), "needs_content_update", needsUpdate)
+		if githubIssue, _, err = gh.Issues.Edit(ctx, p.githubPath[0], p.githubPath[1], githubIssue.GetNumber(), updateIssue); err != nil {
+			return false, fmt.Errorf("updating issue: %v", err)
 		}
 	}
 
@@ -350,9 +381,9 @@ func (p *project) migrateIssue(ctx context.Context, issue *gitlab.Issue) (bool, 
 		cache.setIssueNodeIDMapping(issue.IID, *githubIssue.NodeID)
 	}
 
-	// Migrate comments
+	// Migrate comments (non-fatal - issue was still created/updated successfully)
 	if err := p.migrateIssueComments(ctx, issue, githubIssue); err != nil {
-		return false, err
+		sendErr(fmt.Errorf("migrating comments for issue %d: %v", issue.IID, err))
 	}
 
 	return true, nil
