@@ -265,8 +265,55 @@ func (p *project) migrate(ctx context.Context) error {
 		return fmt.Errorf("setting default branch: %v", err)
 	}
 
+	// Labels must come before issues (issues reference labels)
+	if enableLabels {
+		if err := p.migrateLabels(ctx); err != nil {
+			sendErr(err)
+		}
+	}
+
+	// Milestones must come before issues (issues reference milestones)
+	if enableIssues {
+		if err := p.migrateMilestones(ctx); err != nil {
+			sendErr(err)
+		}
+	}
+
+	// Issues must come before boards (boards organize issues)
+	if enableIssues {
+		p.migrateIssues(ctx)
+	}
+
 	if enablePullRequests {
 		p.migrateMergeRequests(ctx)
+	}
+
+	// Issue boards -> GitHub Projects (needs issues migrated first)
+	if enableBoards {
+		if err := p.migrateBoards(ctx); err != nil {
+			sendErr(err)
+		}
+	}
+
+	// Wiki (independent)
+	if enableWiki {
+		if err := p.migrateWiki(ctx); err != nil {
+			sendErr(err)
+		}
+	}
+
+	// Container Registry (independent)
+	if enableContainerRegistry {
+		if err := p.migrateContainerRegistry(ctx); err != nil {
+			sendErr(err)
+		}
+	}
+
+	// Package Registry (independent)
+	if enablePackageRegistry {
+		if err := p.migratePackageRegistry(ctx); err != nil {
+			sendErr(err)
+		}
 	}
 
 	return nil

@@ -31,8 +31,9 @@ const (
 
 var loop, report bool
 var deleteExistingRepos, enablePullRequests, renameMasterToMain, skipInvalidMergeRequests, trimGithubBranches bool
+var enableLabels, enableIssues, enableWiki, enableBoards, enableContainerRegistry, enablePackageRegistry bool
 var githubDomain, githubRepo, githubToken, githubUser, gitlabDomain, gitlabProject, gitlabToken, projectsCsvPath, renameTrunkBranch string
-var mergeRequestsAge int
+var mergeRequestsAge, issuesMaxAge int
 
 var (
 	cache          *objectCache
@@ -88,7 +89,7 @@ func main() {
 	cache = newObjectCache()
 
 	var showVersion bool
-	var mergeRequestsAgeRaw string
+	var mergeRequestsAgeRaw, issuesMaxAgeRaw string
 	fmt.Printf(fmt.Sprintf("gitlab-migrator %s\n", version))
 
 	flag.BoolVar(&loop, "loop", false, "continue migrating until canceled")
@@ -96,6 +97,12 @@ func main() {
 
 	flag.BoolVar(&deleteExistingRepos, "delete-existing-repos", false, "whether existing repositories should be deleted before migrating")
 	flag.BoolVar(&enablePullRequests, "migrate-pull-requests", false, "whether pull requests should be migrated")
+	flag.BoolVar(&enableLabels, "migrate-labels", false, "whether labels should be migrated")
+	flag.BoolVar(&enableIssues, "migrate-issues", false, "whether issues should be migrated (implies -migrate-labels)")
+	flag.BoolVar(&enableWiki, "migrate-wiki", false, "whether wiki should be migrated")
+	flag.BoolVar(&enableBoards, "migrate-boards", false, "whether issue boards should be migrated to GitHub Projects")
+	flag.BoolVar(&enableContainerRegistry, "migrate-container-registry", false, "whether container images should be migrated to GitHub Container Registry")
+	flag.BoolVar(&enablePackageRegistry, "migrate-package-registry", false, "whether packages should be migrated to GitHub Packages")
 	flag.BoolVar(&renameMasterToMain, "rename-master-to-main", false, "rename master branch to main and update pull requests (incompatible with -rename-trunk-branch)")
 	flag.BoolVar(&skipInvalidMergeRequests, "skip-invalid-merge-requests", false, "when true, will log and skip invalid merge requests instead of raising an error")
 	flag.BoolVar(&trimGithubBranches, "trim-branches-on-github", false, "when true, will delete any branches on GitHub that are no longer present in GitLab")
@@ -108,6 +115,7 @@ func main() {
 	flag.StringVar(&gitlabProject, "gitlab-project", "", "the GitLab project to migrate")
 	flag.StringVar(&projectsCsvPath, "projects-csv", "", "specifies the path to a CSV file describing projects to migrate (incompatible with -gitlab-project and -github-repo)")
 	flag.StringVar(&mergeRequestsAgeRaw, "merge-requests-max-age", "", "optional maximum age in days of merge requests to migrate")
+	flag.StringVar(&issuesMaxAgeRaw, "issues-max-age", "", "optional maximum age in days of issues to migrate")
 	flag.StringVar(&renameTrunkBranch, "rename-trunk-branch", "", "specifies the new trunk branch name (incompatible with -rename-master-to-main)")
 
 	flag.IntVar(&maxConcurrency, "max-concurrency", 4, "how many projects to migrate in parallel")
@@ -156,9 +164,27 @@ func main() {
 
 	if mergeRequestsAgeRaw != "" {
 		if mergeRequestsAge, err = strconv.Atoi(mergeRequestsAgeRaw); err != nil {
-			logger.Error("must specify an integer for -merge-requests-age")
+			logger.Error("must specify an integer for -merge-requests-max-age")
 			os.Exit(1)
 		}
+	}
+
+	if issuesMaxAgeRaw != "" {
+		if issuesMaxAge, err = strconv.Atoi(issuesMaxAgeRaw); err != nil {
+			logger.Error("must specify an integer for -issues-max-age")
+			os.Exit(1)
+		}
+	}
+
+	// -migrate-issues implies -migrate-labels
+	if enableIssues {
+		enableLabels = true
+	}
+
+	// -migrate-boards requires -migrate-issues
+	if enableBoards && !enableIssues {
+		logger.Error("-migrate-boards requires -migrate-issues")
+		os.Exit(1)
 	}
 
 	retryClient := &retryablehttp.Client{

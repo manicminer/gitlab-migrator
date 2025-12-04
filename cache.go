@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/google/go-github/v74/github"
@@ -13,6 +14,10 @@ const (
 	githubSearchResultsCacheType
 	githubUserCacheType
 	gitlabUserCacheType
+	labelMappingCacheType
+	issueNumberMappingCacheType
+	issueNodeIDMappingCacheType
+	milestoneMappingCacheType
 )
 
 type objectCache struct {
@@ -27,6 +32,10 @@ func newObjectCache() *objectCache {
 	store[githubSearchResultsCacheType] = make(map[string]any)
 	store[githubUserCacheType] = make(map[string]any)
 	store[gitlabUserCacheType] = make(map[string]any)
+	store[labelMappingCacheType] = make(map[string]any)
+	store[issueNumberMappingCacheType] = make(map[string]any)
+	store[issueNodeIDMappingCacheType] = make(map[string]any)
+	store[milestoneMappingCacheType] = make(map[string]any)
 
 	return &objectCache{
 		mutex: new(sync.RWMutex),
@@ -107,4 +116,74 @@ func (c objectCache) setGitlabUser(username string, user gitlab.User) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
 	c.store[githubUserCacheType][username] = user
+}
+
+// Label mapping: GitLab label name -> GitHub label name
+func (c objectCache) getLabelMapping(gitlabName string) string {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+	if v, ok := c.store[labelMappingCacheType][gitlabName]; ok {
+		return v.(string)
+	}
+	return ""
+}
+
+func (c objectCache) setLabelMapping(gitlabName, githubName string) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	c.store[labelMappingCacheType][gitlabName] = githubName
+}
+
+// Issue number mapping: GitLab issue IID -> GitHub issue number
+func (c objectCache) getIssueNumberMapping(gitlabIID int) int {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+	key := fmt.Sprintf("%d", gitlabIID)
+	if v, ok := c.store[issueNumberMappingCacheType][key]; ok {
+		return v.(int)
+	}
+	return 0
+}
+
+func (c objectCache) setIssueNumberMapping(gitlabIID, githubNumber int) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	key := fmt.Sprintf("%d", gitlabIID)
+	c.store[issueNumberMappingCacheType][key] = githubNumber
+}
+
+// Issue node ID mapping: GitLab issue IID -> GitHub issue node ID (for GraphQL)
+func (c objectCache) getIssueNodeIDMapping(gitlabIID int) string {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+	key := fmt.Sprintf("%d", gitlabIID)
+	if v, ok := c.store[issueNodeIDMappingCacheType][key]; ok {
+		return v.(string)
+	}
+	return ""
+}
+
+func (c objectCache) setIssueNodeIDMapping(gitlabIID int, nodeID string) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	key := fmt.Sprintf("%d", gitlabIID)
+	c.store[issueNodeIDMappingCacheType][key] = nodeID
+}
+
+// Milestone mapping: GitLab milestone ID -> GitHub milestone number
+func (c objectCache) getMilestoneMapping(gitlabID int) int {
+	c.mutex.RLock()
+	defer c.mutex.RUnlock()
+	key := fmt.Sprintf("%d", gitlabID)
+	if v, ok := c.store[milestoneMappingCacheType][key]; ok {
+		return v.(int)
+	}
+	return 0
+}
+
+func (c objectCache) setMilestoneMapping(gitlabID, githubNumber int) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	key := fmt.Sprintf("%d", gitlabID)
+	c.store[milestoneMappingCacheType][key] = githubNumber
 }
