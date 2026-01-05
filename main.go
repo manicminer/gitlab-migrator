@@ -308,6 +308,24 @@ func main() {
 		gitlabUrl := fmt.Sprintf("https://%s", gitlabDomain)
 		gitlabOpts = append(gitlabOpts, gitlab.WithBaseURL(gitlabUrl))
 	}
+
+	gitlabRetryClient := &retryablehttp.Client{
+		HTTPClient: &http.Client{
+			Timeout: 60 * time.Second,
+			Transport: &http.Transport{
+				TLSHandshakeTimeout:   30 * time.Second,
+				ResponseHeaderTimeout: 30 * time.Second,
+			},
+		},
+		Logger:       nil,
+		RetryMax:     5,
+		RetryWaitMin: 2 * time.Second,
+		RetryWaitMax: 30 * time.Second,
+		CheckRetry:   retryablehttp.DefaultRetryPolicy,
+		Backoff:      retryablehttp.DefaultBackoff,
+	}
+	gitlabOpts = append(gitlabOpts, gitlab.WithHTTPClient(gitlabRetryClient.StandardClient()))
+
 	if gl, err = gitlab.NewClient(gitlabToken, gitlabOpts...); err != nil {
 		sendErr(err)
 		os.Exit(1)
