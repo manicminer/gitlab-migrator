@@ -112,16 +112,29 @@ func getGitlabUser(username string) (*gitlab.User, error) {
 			return nil, err
 		}
 
-		for _, user = range users {
-			if user != nil && user.Username == username {
-				logger.Trace("caching GitLab user", "username", username)
-				cache.setGitlabUser(username, *user)
-
-				return user, nil
+		var userID int
+		for _, u := range users {
+			if u != nil && u.Username == username {
+				userID = u.ID
+				break
 			}
 		}
 
-		return nil, fmt.Errorf("GitLab user not found: %s", username)
+		if userID == 0 {
+			return nil, fmt.Errorf("GitLab user not found: %s", username)
+		}
+
+		// Fetch full user details including WebsiteURL
+		logger.Debug("retrieving full user details", "username", username, "user_id", userID)
+		user, _, err = gl.Users.GetUser(userID, gitlab.GetUsersOptions{})
+		if err != nil {
+			return nil, err
+		}
+
+		logger.Trace("caching GitLab user", "username", username)
+		cache.setGitlabUser(username, *user)
+
+		return user, nil
 	}
 
 	return user, nil
