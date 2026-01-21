@@ -115,20 +115,27 @@ func getGitlabUser(username string) (*gitlab.User, error) {
 		var userID int
 		for _, u := range users {
 			if u != nil && u.Username == username {
-				userID = u.ID
+				if u.CreatedAt != nil {
+					// We already have full user details from the list response by being GitLab Admin
+					user = u
+				} else {
+					userID = u.ID
+				}
 				break
 			}
 		}
 
-		if userID == 0 {
+		if user == nil && userID == 0 {
 			return nil, fmt.Errorf("GitLab user not found: %s", username)
 		}
 
-		// Fetch full user details including WebsiteURL
-		logger.Debug("retrieving full user details", "username", username, "user_id", userID)
-		user, _, err = gl.Users.GetUser(userID, gitlab.GetUsersOptions{})
-		if err != nil {
-			return nil, err
+		// Fetch full user details including WebsiteURL if needed
+		if user == nil {
+			logger.Debug("retrieving full user details", "username", username, "user_id", userID)
+			user, _, err = gl.Users.GetUser(userID, gitlab.GetUsersOptions{})
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		logger.Trace("caching GitLab user", "username", username)
