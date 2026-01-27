@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/google/go-github/v74/github"
-	"github.com/xanzy/go-gitlab"
+	gitlab "gitlab.com/gitlab-org/api/client-go"
 )
 
 func getGithubBranches(ctx context.Context, owner, repo string) ([]*github.Branch, error) {

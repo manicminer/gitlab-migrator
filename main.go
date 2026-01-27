@@ -20,7 +20,7 @@ import (
 	"github.com/hashicorp/go-cleanhttp"
 	"github.com/hashicorp/go-hclog"
 	"github.com/hashicorp/go-retryablehttp"
-	"github.com/xanzy/go-gitlab"
+	gitlab "gitlab.com/gitlab-org/api/client-go"
 )
 
 const (
@@ -29,10 +29,12 @@ const (
 	defaultGitlabDomain = "gitlab.com"
 )
 
-var loop, report bool
-var deleteExistingRepos, enablePullRequests, renameMasterToMain, skipInvalidMergeRequests, trimGithubBranches bool
-var githubDomain, githubRepo, githubToken, githubUser, gitlabDomain, gitlabProject, gitlabToken, projectsCsvPath, renameTrunkBranch string
-var mergeRequestsAge int
+var (
+	loop, report                                                                                                                    bool
+	deleteExistingRepos, enablePullRequests, renameMasterToMain, skipInvalidMergeRequests, trimGithubBranches                       bool
+	githubDomain, githubRepo, githubToken, githubUser, gitlabDomain, gitlabProject, gitlabToken, projectsCsvPath, renameTrunkBranch string
+	mergeRequestsAge                                                                                                                int
+)
 
 var (
 	cache          *objectCache
@@ -408,7 +410,7 @@ func reportProject(_ context.Context, slugs []string) (*Report, error) {
 		return nil, fmt.Errorf("no matching GitLab project found: %s", slugs[0])
 	}
 
-	var mergeRequests []*gitlab.MergeRequest
+	var mergeRequests []*gitlab.BasicMergeRequest
 
 	opts := &gitlab.ListProjectMergeRequestsOptions{
 		OrderBy: pointer("created_at"),
