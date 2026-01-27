@@ -20,7 +20,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/storage/memory"
 	"github.com/google/go-github/v74/github"
-	"github.com/xanzy/go-gitlab"
+	gitlab "gitlab.com/gitlab-org/api/client-go"
 )
 
 func newProject(slugs []string) (*project, error) {
@@ -200,7 +200,7 @@ func (p *project) migrate(ctx context.Context) error {
 		RemoteName: "github",
 		Force:      true,
 		RefSpecs:   refSpecs,
-		//Prune:      true, // causes error, attempts to delete main branch
+		// Prune:      true, // causes error, attempts to delete main branch
 	}); err != nil {
 		if errors.Is(err, git.NoErrAlreadyUpToDate) {
 			logger.Debug("repository already up-to-date on GitHub", "name", p.gitlabPath[1], "group", p.gitlabPath[0], "url", githubUrl)
@@ -234,7 +234,7 @@ func (p *project) migrate(ctx context.Context) error {
 			RemoteName: "github",
 			Force:      true,
 			RefSpecs:   refSpecsToDelete,
-			//Prune:      true, // causes error, attempts to delete main branch
+			// Prune:      true, // causes error, attempts to delete main branch
 		}); err != nil {
 			if errors.Is(err, git.NoErrAlreadyUpToDate) {
 				logger.Debug("repository already up-to-date on GitHub", "name", p.gitlabPath[1], "group", p.gitlabPath[0], "url", githubUrl)
@@ -273,7 +273,7 @@ func (p *project) migrate(ctx context.Context) error {
 }
 
 func (p *project) migrateMergeRequests(ctx context.Context) {
-	var mergeRequests []*gitlab.MergeRequest
+	var mergeRequests []*gitlab.BasicMergeRequest
 
 	opts := &gitlab.ListProjectMergeRequestsOptions{
 		OrderBy: pointer("created_at"),
@@ -322,7 +322,7 @@ func (p *project) migrateMergeRequests(ctx context.Context) {
 	logger.Info("migrated merge requests from GitLab to GitHub", "name", p.gitlabPath[1], "group", p.gitlabPath[0], "successful", successCount, "failed", failureCount, "skipped", skippedCount)
 }
 
-func (p *project) migrateMergeRequest(ctx context.Context, mergeRequest *gitlab.MergeRequest) (bool, error) {
+func (p *project) migrateMergeRequest(ctx context.Context, mergeRequest *gitlab.BasicMergeRequest) (bool, error) {
 	// Check for context cancellation
 	if err := ctx.Err(); err != nil {
 		return false, fmt.Errorf("preparing to list pull requests: %v", err)
@@ -403,7 +403,7 @@ func (p *project) migrateMergeRequest(ctx context.Context, mergeRequest *gitlab.
 		mergeRequest.TargetBranch = targetBranchForClosedMergeRequest
 
 		logger.Trace("retrieving commits for merge request", "name", p.gitlabPath[1], "group", p.gitlabPath[0], "project_id", p.project.ID, "merge_request_id", mergeRequest.IID)
-		mergeRequestCommits, _, err := gl.MergeRequests.GetMergeRequestCommits(p.project.ID, mergeRequest.IID, &gitlab.GetMergeRequestCommitsOptions{OrderBy: "created_at", Sort: "asc"})
+		mergeRequestCommits, _, err := gl.MergeRequests.GetMergeRequestCommits(p.project.ID, mergeRequest.IID, &gitlab.GetMergeRequestCommitsOptions{ListOptions: gitlab.ListOptions{OrderBy: "created_at", Sort: "asc"}})
 		if err != nil {
 			return false, fmt.Errorf("retrieving merge request commits: %v", err)
 		}
@@ -512,7 +512,6 @@ func (p *project) migrateMergeRequest(ctx context.Context, mergeRequest *gitlab.
 					sendErr(fmt.Errorf("pushing branch deletions to github: %v", err))
 				}
 			}
-
 		}()
 	}
 
@@ -538,7 +537,7 @@ func (p *project) migrateMergeRequest(ctx context.Context, mergeRequest *gitlab.
 
 	logger.Debug("determining merge request approvers", "name", p.gitlabPath[1], "group", p.gitlabPath[0], "project_id", p.project.ID, "merge_request_id", mergeRequest.IID)
 	approvers := make([]string, 0)
-	awards, _, err := gl.AwardEmoji.ListMergeRequestAwardEmoji(p.project.ID, mergeRequest.IID, &gitlab.ListAwardEmojiOptions{PerPage: 100})
+	awards, _, err := gl.AwardEmoji.ListMergeRequestAwardEmoji(p.project.ID, mergeRequest.IID, &gitlab.ListAwardEmojiOptions{ListOptions: gitlab.ListOptions{PerPage: 100}})
 	if err != nil {
 		sendErr(fmt.Errorf("listing merge request awards: %v", err))
 	} else {
